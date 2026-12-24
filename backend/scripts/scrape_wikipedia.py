@@ -80,6 +80,29 @@ def table_to_grid(table: Tag) -> list[list[str]]:
     return grid
 
 
+def caption_colour(caption: str, series: str) -> str | None:
+    """"Spine lettering: Red" -> "Red". A caption without a colon is warned about, not fatal."""
+    _, sep, colour = caption.partition(":")
+    if not sep:
+        print(f"warning: {series}: colour caption {caption!r} has no colon; colour left empty",
+              file=sys.stderr)
+        return None
+    return colour.strip() or None
+
+
+def unique_header(header: list[str], series: str) -> list[str]:
+    """Suffix repeated column names ("ISBN", "ISBN (2)") so zipping a row keeps every value."""
+    seen: dict[str, int] = {}
+    result = []
+    for name in header:
+        seen[name] = seen.get(name, 0) + 1
+        result.append(name if seen[name] == 1 else f"{name} ({seen[name]})")
+    if result != header:
+        print(f"warning: {series}: repeated column names {header}; check this table by hand",
+              file=sys.stderr)
+    return result
+
+
 def parse_table(table: Tag, line: str, group: str, series: str) -> list[dict]:
     grid = table_to_grid(table)
     # The header row has "ISBN" and either "#" or, for a one-book series with no
@@ -90,23 +113,24 @@ def parse_table(table: Tag, line: str, group: str, series: str) -> list[dict]:
     )
     if header_idx is None:
         return []
-    header = grid[header_idx]
+    header = unique_header(grid[header_idx], series)
     # Rows above the header carry the colour, e.g. "Spine lettering: Red"
-    spine = next(
-        (row[0].split(":", 1)[1].strip()
-         for row in grid[:header_idx] if row and row[0].startswith(COLOUR_CAPTIONS)),
-        None,
+    caption = next(
+        (row[0] for row in grid[:header_idx] if row and row[0].startswith(COLOUR_CAPTIONS)), None
     )
+    spine = caption_colour(caption, series) if caption else None
     records = []
     for row in grid[header_idx + 1:]:
         if len(set(row)) <= 1:  # full-width notes such as "Jump to: ..."
             continue
+        record = {"#": ""} | dict(zip(header, row))  # "" when the table has no "#"
         if len(row) < len(header):
             # A cell is missing in the page's own HTML, so later columns shift
-            # left. Keep the row, but say so: these need a hand fix.
+            # left. The flag makes clean_volumes refuse the row until a hand fix
+            # in data/hand_fixes.json says someone has checked it.
+            record["cells_missing"] = len(header) - len(row)
             print(f"warning: {series} {row[0]!r}: {len(row)} cells for "
                   f"{len(header)} columns; check this row by hand", file=sys.stderr)
-        record = {"#": ""} | dict(zip(header, row))  # "" when the table has no "#"
         record.update({
             "series_line": line,
             "series_group": group,  # the h3, e.g. "Star Wars (Legends)"

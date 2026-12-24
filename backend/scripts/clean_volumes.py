@@ -15,7 +15,9 @@ LINE_SLUGS = {
     "Modern Era Epic Collection": "modern-era",
     "Ultimate Epic Collection": "ultimate",
 }
-ISBN_RE = re.compile(r"97[89][\d\- ]{10,14}")
+# 13 digits, each optionally after one hyphen or space, and no digit straight after:
+# "978-1302900001 2nd printing" must not run on into the next number.
+ISBN_RE = re.compile(r"(?<!\d)97[89](?:[- ]?\d){10}(?!\d)")
 
 
 def slugify(text: str) -> str:
@@ -46,6 +48,8 @@ def to_int(text: str) -> int | None:
 def volume_slug(row: dict) -> str:
     # A one-book series with no volume number (Star Wars: Kanan) is keyed by subtitle
     key = row["#"] or row.get("Subtitle", "")
+    if not slugify(key):
+        raise ValueError(f"{row['series']} ({row['series_line']}): a row has no '#' or subtitle to key it by")
     return "-".join([slugify(row["series"]), LINE_SLUGS[row["series_line"]], slugify(key)])
 
 
@@ -72,13 +76,25 @@ def apply_hand_fixes(volumes: list[dict], fixes: dict[str, dict]) -> None:
 
 
 def clean(rows: list[dict], hand_fixes: dict[str, dict] | None = None) -> list[dict]:
+    hand_fixes = hand_fixes or {}
     volumes: dict[str, dict] = {}
+    short_rows: set[str] = set()  # volumes with a row missing a cell (values shifted)
     for row in rows:
         # Cancelled printings are skipped, so a volume whose rows are all cancelled never appears
         if is_cancelled(row):
             continue
         number = row["#"]
         slug = volume_slug(row)
+        if slug in volumes:
+            # Another printing of a volume repeats its subtitle and issues (rowspans).
+            # If they differ, two books share a key (e.g. both "#" = "TBA"): stop.
+            first = volumes[slug]
+            if ((row.get("Subtitle") or None) != first["subtitle"]
+                    or (row.get("Issues collected") or None) != first["issues_collected"]):
+                raise ValueError(f"{slug}: two different books share this slug "
+                                 f"({first['subtitle']!r} and {row.get('Subtitle')!r})")
+        if row.get("cells_missing"):
+            short_rows.add(slug)
         volume = volumes.setdefault(slug, {
             "slug": slug,
             "series_line": row["series_line"],
@@ -96,19 +112,28 @@ def clean(rows: list[dict], hand_fixes: dict[str, dict] | None = None) -> list[d
             "spine_lettering": row.get("spine_lettering"),
             "editions": [],
         })
-        isbn = parse_isbn(row.get("ISBN", ""))
-        if isbn and all(e["isbn"] != isbn for e in volume["editions"]):
-            volume["editions"].append({
-                "isbn": isbn,
-                "release_date": parse_date(row.get("Released", "")),
-                "isbn_note": row.get("ISBN"),  # e.g. which cover variant
-            })
+        # Usually one "ISBN" column; the scraper names repeats "ISBN (2)" and so on
+        for column, cell in row.items():
+            if column != "ISBN" and not column.startswith("ISBN ("):
+                continue
+            isbn = parse_isbn(cell)
+            if isbn and all(e["isbn"] != isbn for e in volume["editions"]):
+                volume["editions"].append({
+                    "isbn": isbn,
+                    "release_date": parse_date(row.get("Released", "")),
+                    "isbn_note": cell,  # e.g. which cover variant
+                })
     for volume in volumes.values():
         volume["editions"].sort(key=lambda e: e["release_date"] or "9999")
         for i, edition in enumerate(volume["editions"], start=1):
             edition["printing"] = i
+    # A short row's values sit in the wrong columns. Refuse it until a hand fix
+    # (even one with just a "_note") records that someone has checked it.
+    unchecked = sorted(short_rows - hand_fixes.keys())
+    if unchecked:
+        raise ValueError(f"rows missing a cell need an entry in hand_fixes.json: {unchecked}")
     result = list(volumes.values())
-    apply_hand_fixes(result, hand_fixes or {})
+    apply_hand_fixes(result, hand_fixes)
     return result
 
 

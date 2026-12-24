@@ -14,5 +14,13 @@
   "black-widow-modern-era-2": {
     "writers": "Paul Cornell, Marjorie Liu, Duane Swierczynski, Jim McCann",
     "_note": "Source cell spells Jim McCann as Mccann"
+  },
+  "iron-man-modern-era-7": {
+    "page_count": null,
+    "_note": "Row has 9 cells for 10 columns on the page (checked 2026-12-24): the release month 'Jul 2027' sits under Pages, so page_count is empty, and writers and artists are blank on the page itself. No ISBN yet."
+  },
+  "venom-modern-era-3": {
+    "page_count": null,
+    "_note": "Row has 9 cells for 10 columns on the page (checked 2026-12-24): the release month 'Jul 2027' sits under Pages, so page_count is empty, and writers and artists are blank on the page itself. No ISBN yet."
   }
 }

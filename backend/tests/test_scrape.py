@@ -37,3 +37,24 @@ def test_a_table_without_a_number_column_is_kept():
       <tr><td>The Last Padawan</td><td>978-1302959470</td></tr></table>""")
     [record] = parse_table(table, "Modern Era Epic Collection", "Star Wars (canon)", "Kanan")
     assert record["#"] == "" and record["Subtitle"] == "The Last Padawan"
+
+
+def test_a_caption_without_a_colon_leaves_the_colour_empty():
+    [record] = parse_table(_table(CAPTIONED.format(caption="Spine lettering Red")), "Epic Collection", "ASM", "ASM")
+    assert record["spine_lettering"] is None
+
+
+def test_repeated_column_names_keep_every_value():
+    table = _table("""<table class="wikitable">
+      <tr><th>#</th><th colspan="2">ISBN</th></tr>
+      <tr><td>1</td><td>978-0785188346</td><td>978-1302900001</td></tr></table>""")
+    [record] = parse_table(table, "Epic Collection", "ASM", "ASM")
+    assert record["ISBN"] == "978-0785188346" and record["ISBN (2)"] == "978-1302900001"
+
+
+def test_a_short_row_is_flagged():
+    table = _table("""<table class="wikitable">
+      <tr><th>#</th><th>Subtitle</th><th>ISBN</th></tr>
+      <tr><td>7</td><td>Origin</td></tr></table>""")
+    [record] = parse_table(table, "Epic Collection", "ASM", "ASM")
+    assert record["cells_missing"] == 1

@@ -1,5 +1,6 @@
 """Load data/processed/volumes_clean.json into Postgres. Safe to re-run."""
 import json
+import sys
 from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
@@ -74,6 +75,10 @@ def sync_creators(db: Session, names: dict[str, str]) -> dict[str, Creator]:
 
 def seed() -> None:
     items = json.loads(DATA.read_text())
+    # clean_volumes rewrites the JSON without "cover" keys; seeding that would
+    # quietly set every volume's cover to NULL.
+    if items and not any("cover" in item for item in items):
+        sys.exit(f"{DATA.name} has no cover paths: run scripts.fetch_covers before seeding.")
     names = display_names(items)
     with SessionLocal() as db:
         marvel = get_or_create(db, Publisher, {"slug": "marvel"}, name="Marvel")
@@ -84,11 +89,16 @@ def seed() -> None:
                 db, SeriesLine, {"slug": slugify(item["series_line"])},
                 name=item["series_line"], publisher_id=marvel.id,
             )
+            line.name, line.publisher_id = item["series_line"], marvel.id
             series = get_or_create(
                 db, Series, {"slug": f"{slugify(item['series'])}-{line.slug}"},
                 name=item["series"], group_name=item.get("series_group") or item["series"],
                 series_line_id=line.id,
             )
+            # Update in place on re-runs, like volumes below
+            series.name = item["series"]
+            series.group_name = item.get("series_group") or item["series"]
+            series.series_line_id = line.id
             volume = db.scalars(select(Volume).filter_by(slug=item["slug"])).one_or_none()
             if volume is None:
                 volume = Volume(slug=item["slug"], series_id=series.id)
@@ -124,6 +134,9 @@ def seed() -> None:
         # Volumes that left the JSON are reported, not deleted: later phases add
         # hand-entered data to volumes (synopses, affiliate links) worth a look first.
         stale = db.scalars(select(Volume.slug).where(Volume.slug.not_in([i["slug"] for i in items]))).all()
+        # Likewise series and lines left with nothing in them (a renamed heading)
+        empty_series = db.scalars(select(Series.slug).where(~Series.volumes.any())).all()
+        empty_lines = db.scalars(select(SeriesLine.slug).where(~SeriesLine.series.any())).all()
         db.commit()
 
         counts = {model.__tablename__: db.scalar(select(func.count()).select_from(model))
@@ -131,6 +144,8 @@ def seed() -> None:
     print(f"Seeded {len(items)} volumes. Rows now: {counts}")
     if stale:
         print(f"warning: {len(stale)} volumes in the DB are no longer in the JSON: {stale}")
+    if empty_series or empty_lines:
+        print(f"warning: series with no volumes: {empty_series}; lines with no series: {empty_lines}")
 
 
 if __name__ == "__main__":

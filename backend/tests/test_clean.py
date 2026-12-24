@@ -62,3 +62,29 @@ def test_hand_fix_for_a_missing_slug_fails_loudly():
         clean([_row()], {"amazing-spider-man-epic-99": {"artists": "X"}})
     with pytest.raises(ValueError, match="no field"):
         clean([_row()], {"amazing-spider-man-epic-1": {"artsts": "X"}})
+
+
+def test_parse_isbn_stops_at_thirteen_digits():
+    assert parse_isbn("978-1302900001 2nd printing") == "9781302900001"
+    assert parse_isbn("978-0785188346 978-1302900001") == "9780785188346"
+
+
+def test_two_books_with_the_same_key_fail_loudly():
+    rows = [_row(**{"#": "TBA", "Subtitle": "One"}), _row(**{"#": "TBA", "Subtitle": "Two", "ISBN": ""})]
+    with pytest.raises(ValueError, match="share this slug"):
+        clean(rows)
+    with pytest.raises(ValueError, match="no '#' or subtitle"):
+        clean([_row(**{"#": "", "Subtitle": ""})])
+
+
+def test_a_short_row_needs_a_hand_fix():
+    rows = [_row(cells_missing=1)]
+    with pytest.raises(ValueError, match="missing a cell"):
+        clean(rows)
+    [volume] = clean(rows, {"amazing-spider-man-epic-1": {"_note": "checked"}})
+    assert volume["slug"] == "amazing-spider-man-epic-1"
+
+
+def test_every_isbn_column_becomes_a_printing():
+    [volume] = clean([_row(**{"ISBN (2)": "978-1302900001"})])
+    assert [e["isbn"] for e in volume["editions"]] == ["9780785188346", "9781302900001"]

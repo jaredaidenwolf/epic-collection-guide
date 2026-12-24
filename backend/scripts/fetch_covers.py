@@ -47,20 +47,42 @@ def download(client: httpx.Client, isbn: str) -> Path | None:
         finally:
             time.sleep(1)  # be polite: one request a second
         if (response.status_code == 200
-                and hashlib.md5(response.content).hexdigest() not in PLACEHOLDER_MD5S):
+                and response.headers.get("content-type", "").startswith("image/")
+                and hashlib.md5(response.content).hexdigest() not in PLACEHOLDER_MD5S
+                and is_image(response.content)):
             path.write_bytes(response.content)
             return path
     return None
 
 
-def publish(original: Path, slug: str) -> dict[str, str]:
-    image = Image.open(BytesIO(original.read_bytes())).convert("RGB")
+def is_image(data: bytes) -> bool:
+    """False for an HTML error page or a truncated download, so neither gets cached."""
+    try:
+        Image.open(BytesIO(data)).verify()
+    except (OSError, SyntaxError):  # PIL raises SyntaxError for some broken files
+        return False
+    return True
+
+
+def publish(original: Path, isbn: str) -> dict[str, str] | None:
+    """Write the card and detail WebP files, named by the ISBN they come from.
+
+    Naming by ISBN rather than slug means a volume whose newest printing gets a
+    cover later switches to it, instead of keeping a stale file. Returns None
+    (and deletes the cached original) if the original can't be read.
+    """
+    try:
+        image = Image.open(BytesIO(original.read_bytes())).convert("RGB")
+    except (OSError, SyntaxError) as exc:
+        print(f"warning: {original.name} is not a readable image ({exc}); deleted")
+        original.unlink()
+        return None
     paths = {}
     for name, width in SIZES.items():
         if paths and image.width <= SIZES["card"]:
             paths[name] = paths["card"]  # small original: one file serves both
             continue
-        out = PUBLIC / f"{slug}-{name}.webp"
+        out = PUBLIC / f"{isbn}-{name}.webp"
         if not out.exists():
             copy = image.copy()
             if copy.width > width:  # never upscale
@@ -77,18 +99,23 @@ def main(limit: int | None = None) -> None:
     missing = []
     with httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=30) as client:
         for volume in volumes:
+            volume["cover"] = None
             # Newest printing first: it's the one currently on sale
-            original = next(
-                (p for e in reversed(volume["editions"]) if (p := download(client, e["isbn"]))),
-                None,
-            )
-            if original:
-                volume["cover"] = publish(original, volume["slug"])
-            else:
-                volume["cover"] = None
+            for edition in reversed(volume["editions"]):
+                original = download(client, edition["isbn"])
+                if original and (cover := publish(original, edition["isbn"])):
+                    volume["cover"] = cover
+                    break
+            if volume["cover"] is None:
                 missing.append(volume["slug"])
     if limit is None:
         VOLUMES.write_text(json.dumps(volumes, indent=2, ensure_ascii=False))
+        # Remove files no volume uses any more (a newer printing's cover replaced them)
+        used = {Path(p).name for v in volumes if v["cover"] for p in v["cover"].values()}
+        stale = [f for f in PUBLIC.glob("*.webp") if f.name not in used]
+        for f in stale:
+            f.unlink()
+        print(f"Removed {len(stale)} unused cover files")
     print(f"Covers: {len(volumes) - len(missing)}/{len(volumes)}; missing: {missing[:20]}")
 
 
