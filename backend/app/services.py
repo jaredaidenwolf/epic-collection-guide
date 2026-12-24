@@ -59,6 +59,15 @@ def list_lines(db: Session) -> list[SeriesLine]:
     return list(db.scalars(stmt))
 
 
+def list_series(db: Session) -> list[Series]:
+    stmt = select(Series).join(Series.line).options(selectinload(Series.line))
+    return list(db.scalars(stmt.order_by(Series.name, SeriesLine.name, Series.id)))
+
+
+def get_series(db: Session, slug: str) -> Series | None:
+    return db.scalars(select(Series).where(Series.slug == slug)).one_or_none()
+
+
 def list_decades(db: Session) -> list[int]:
     first, last = db.execute(select(func.min(FIRST_YEAR), func.max(LAST_YEAR))).one()
     return [] if first is None else list(range(first // 10 * 10, last + 1, 10))
