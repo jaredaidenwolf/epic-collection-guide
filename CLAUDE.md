@@ -21,7 +21,8 @@ Phase 0 of epiccollectionguide.com: a catalog of Marvel Epic Collection volumes,
 
 - **uv** for Python, the virtual env, dependencies and the lockfile (no venv or pip). Python 3.14.
 - **FastAPI**, with pages **rendered on the server with Jinja2**. Alpine.js handles small client-side state (owned/read/want in `localStorage`).
-- **PostgreSQL 17 in Docker Compose** locally (`pgvector/pgvector:pg17`, host port **5433**, because Homebrew Postgres already uses 5432). Railway Postgres in production.
+- **PostgreSQL 18 in Docker Compose** locally (`pgvector/pgvector:pg18`, host port **5433**, because Homebrew Postgres already uses 5432), matching Railway Postgres 18 in production. Changed from 17 on 2026-12-24. The volume mounts at `/var/lib/postgresql`, not `.../data`, because the 18+ images changed it.
+- Schema conventions: every `Mapped[datetime]` is `timestamptz` (via `Base.type_annotation_map`), constraints are named by `Base.metadata`'s naming convention, and every foreign-key column that doesn't lead a primary key gets `index=True`.
 - **SQLAlchemy 2.x** (typed `Mapped[...]`, `select()` style) + **Alembic**; **psycopg 3** (`postgresql+psycopg://`).
 - **Tailwind CSS v4 standalone CLI**, no Node or npm. The built CSS is committed.
 - **Covers are downloaded and served from `/static/covers/`, never hot-linked.**
@@ -76,3 +77,9 @@ Record each section's differences from the guide here, since the guide itself ca
   - The guide says skipping `fastapi[standard]` avoids OpenTelemetry. Plain `fastapi` 0.168 now depends on `opentelemetry-api` itself (just the API package, no exporters), so it's installed regardless.
   - Python 3.15 is out, but the project stays on 3.14 by decision.
 - **§3 Environment variables and settings.** Done, as in the guide. `app/__init__.py` was added so `app.config` imports. pydantic-settings' docs confirm that environment variables override `.env`. Catch: `.env` files are strict, so a key in `.env` with no matching `Settings` field fails at startup (`extra_forbidden`). When a later phase adds a key such as `OPENAI_API_KEY`, add the field to `Settings` in the same change.
+- **§4 Database setup.** Done. Locally it runs PostgreSQL 18.7, with pgvector 1.0.0 available but not enabled. Migration `714de75f070f` (initial schema) is applied. Differences from the guide:
+  - **Postgres 18, not 17.** Railway's standard Postgres now deploys 18 and includes pgvector (`postgres-ssl:18`, per Railway's docs on 2026-12-24), so local matches it. The guide's warning that pgvector works locally but fails on deploy no longer applies. Per the official image docs, Postgres 18+ keeps its data in `/var/lib/postgresql/18/docker`, so the volume mounts at `/var/lib/postgresql`. Persistence across container recreation was tested.
+  - **Schema hardening, beyond the guide:** `created_at` and `updated_at` are `timestamptz`, via `type_annotation_map` on `Base`; `Base.metadata` uses SQLAlchemy's documented naming convention (`pk_`, `fk_`, `uq_`, `ix_`, `ck_`); foreign-key columns are indexed (`volume_creators.volume_id` leads the composite primary key, so it's covered already).
+  - **SQLAlchemy 2.1 defaults `postgresql://` to psycopg 3.** The rewrite in `config.py` is kept, since the docs prefer naming the driver explicitly, and its comment was corrected.
+  - **Forward references in the models are unquoted** (`Mapped[list[SeriesLine]]`). Ruff 0.17 flags the quotes (UP037), because Python 3.14 evaluates annotations lazily. Tested: SQLAlchemy 2.1 resolves them fine.
+  - **Alembic runs ruff on new revisions.** A `post_write_hooks` entry in `alembic.ini` runs `ruff check --fix`, because ruff 0.17's default rules (import order, `X | Y` unions) fail on Alembic's template. `pyproject.toml` marks `alembic` as third-party for ruff's isort, since the local `alembic/` folder confuses it.

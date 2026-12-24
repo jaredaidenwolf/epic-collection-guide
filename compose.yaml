@@ -1,0 +1,38 @@
+# Local services for the Epic Collection Guide.
+#   docker compose up -d                      -> database only (day-to-day development)
+#   docker compose --profile app up --build   -> database + the production app image
+name: epic-collection-guide
+
+services:
+  db:
+    # Postgres 18 (matches Railway) with the pgvector extension available (Track B Phase 1 option)
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: epic
+      POSTGRES_PASSWORD: epic          # local development only
+      POSTGRES_DB: epic_collection
+    ports:
+      - "5433:5432"                    # 5433 on your Mac, so Homebrew Postgres on 5432 can stay
+    volumes:
+      # Postgres 18+ images keep data in /var/lib/postgresql/18/docker; mount the parent
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U epic -d epic_collection"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    profiles: ["app"]
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://epic:epic@db:5432/epic_collection   # "db" is the service name
+      APP_ENV: development
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

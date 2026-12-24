@@ -15,8 +15,9 @@ class Settings(BaseSettings):
     @field_validator("database_url")
     @classmethod
     def use_psycopg3(cls, url: str) -> str:
-        # Railway (and most hosts) hand out postgresql:// URLs, which SQLAlchemy
-        # maps to psycopg2. We install psycopg 3, so name that driver explicitly.
+        # Railway (and most hosts) hand out postgresql:// URLs. SQLAlchemy 2.1
+        # already defaults those to psycopg 3, but its docs prefer naming the
+        # driver explicitly, so the URL never depends on that default.
         if url.startswith("postgresql://"):
             return url.replace("postgresql://", "postgresql+psycopg://", 1)
         return url
