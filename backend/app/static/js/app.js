@@ -10,7 +10,7 @@ function volumeStatus(slug) {
       return { ...empty }; // storage is blocked, or the value isn't JSON
     }
   };
-  let saved = true; // false while the buttons show something storage wouldn't keep
+  let saved = true; // false after a save has failed, until one succeeds
   return {
     status: load(),
     init() {
