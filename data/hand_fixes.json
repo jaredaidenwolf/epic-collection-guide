@@ -6,5 +6,13 @@
   "x-men-epic-5": {
     "artists": "Dave Cockrum, John Byrne",
     "_note": "Source cell is missing the comma between Dave Cockrum and John Byrne"
+  },
+  "punisher-epic-1": {
+    "writers": "Gerry Conway, Marv Wolfman, Dennis O’Neil, Mike Barr, Roger McKenzie, Frank Miller, Bill Mantlo & Archie Goodwin",
+    "_note": "Source cell misspells Dennis O’Neil as O’Neill"
+  },
+  "black-widow-modern-era-2": {
+    "writers": "Paul Cornell, Marjorie Liu, Duane Swierczynski, Jim McCann",
+    "_note": "Source cell spells Jim McCann as Mccann"
   }
 }
