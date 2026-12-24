@@ -70,4 +70,8 @@ docker compose --profile app up --build -d --wait  # app image + db (release che
 
 Record each section's differences from the guide here, since the guide itself can't be edited.
 
-- **§1 Repository setup.** Done. The repo already existed, so the creation step was skipped. `.gitignore` is GitHub's current Python template plus the guide's lines and `.DS_Store`. Only `data/raw/`, `data/processed/` and `docs/` were created now, each with a `.gitkeep`. Each `backend/` file is created by the section that introduces it.
+- **§1 Repository setup.** Done. The repo already existed, so the creation step was skipped. `.gitignore` is GitHub's current Python template plus the guide's lines and `.DS_Store`. Only `data/raw/`, `data/processed/` and `docs/` were created now, each with a `.gitkeep`. Each `backend/` file is created by the section that introduces it. The GitHub repo was renamed to `epic-collection-guide` to match.
+- **§2 Python environment.** Done. Commands as in the guide, run with uv 0.14.0. The result is Python 3.14.11 and FastAPI 0.168.4, SQLAlchemy 2.1.10, Alembic 1.20.1, psycopg 3.3.11 (binary), pydantic-settings 2.16.4, Pillow 13.0.0, pytest 9.2, ruff 0.17. Differences from the guide:
+  - `--vcs none` is redundant: uv's docs say `--bare` already skips git initialisation. It was kept anyway.
+  - The guide says skipping `fastapi[standard]` avoids OpenTelemetry. Plain `fastapi` 0.168 now depends on `opentelemetry-api` itself (just the API package, no exporters), so it's installed regardless.
+  - Python 3.15 is out, but the project stays on 3.14 by decision.
