@@ -1,0 +1,26 @@
+{# The cover, or a drawn stand-in for the volumes without one. `detail` picks the large file. #}
+{% macro cover(volume, detail=false) %}
+{% set path = volume.cover_detail if detail else volume.cover_card %}
+<div class="aspect-[300/460] overflow-hidden rounded bg-stone-200 shadow">
+  {% if path %}
+  <img src="{{ path_for('static', path=path) }}" alt="Cover of {{ volume.series.name }} {{ volume.number_text }}"
+       {% if not detail %}loading="lazy"{% endif %} class="size-full object-contain">
+  {% else %}
+  <div class="flex size-full flex-col justify-between bg-stone-900 p-3 text-white {{ 'sm:p-6' if detail }}">
+    <p class="text-sm font-bold break-words {{ 'sm:text-2xl' if detail }}">{{ volume.series.name }}</p>
+    <p class="text-xs text-stone-300">{{ volume.number_text }}<br>No cover yet</p>
+  </div>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{# Owned / read / want buttons. Alpine draws them, because they do nothing without JavaScript. #}
+{% macro status_buttons(volume) %}
+<div x-data="volumeStatus('{{ volume.slug }}')" role="group" aria-label="Your status for {{ volume.series.name }}: {{ volume.title }}" class="flex gap-1.5 text-xs">
+  <template x-for="field in ['owned', 'read', 'want']">
+    <button type="button" @click="toggle(field)" :aria-pressed="status[field]" x-text="field"
+            :class="status[field] ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-300 text-stone-600 hover:border-stone-500'"
+            class="cursor-pointer rounded-full border px-2.5 py-1 capitalize"></button>
+  </template>
+</div>
+{% endmacro %}

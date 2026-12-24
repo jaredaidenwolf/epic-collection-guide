@@ -8,7 +8,7 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 
-import httpx
+import httpx2
 from bs4 import BeautifulSoup, Tag
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -40,7 +40,7 @@ MAX_SHRINK = 0.10
 def fetch_html(refresh: bool = False) -> str:
     if HTML_CACHE.exists() and not refresh:
         return HTML_CACHE.read_text()
-    response = httpx.get(
+    response = httpx2.get(
         WIKIPEDIA_URL,
         headers={"User-Agent": USER_AGENT},
         follow_redirects=True,

@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime
 
 from sqlalchemy import ForeignKey, String, Text, func
@@ -43,7 +44,9 @@ class Series(Base):
     slug: Mapped[str] = mapped_column(String(255), unique=True)
 
     line: Mapped[SeriesLine] = relationship(back_populates="series")
-    volumes: Mapped[list[Volume]] = relationship(back_populates="series")
+    volumes: Mapped[list[Volume]] = relationship(
+        back_populates="series", order_by="[Volume.volume_number, Volume.number_label, Volume.id]"
+    )
 
 
 class Volume(TimestampMixin, Base):
@@ -82,6 +85,27 @@ class Volume(TimestampMixin, Base):
         back_populates="volume", cascade="all, delete-orphan"
     )
 
+    @property
+    def number_text(self) -> str:
+        """ "Vol. 5", or the label itself when it isn't a number ("Droids & Ewoks"), or ""."""
+        return f"Vol. {self.number_label}" if self.volume_number is not None else self.number_label
+
+    @property
+    def title(self) -> str:
+        """The subtitle, or the best stand-in for the volumes that don't have one."""
+        return self.subtitle or self.years_covered or self.number_text or self.series.name
+
+    @property
+    def upcoming_text(self) -> str | None:
+        """What to show for a volume that has something still to come out, or None."""
+        if not self.editions:
+            return "Announced"
+        future = [e.release_date for e in self.editions if e.is_upcoming]
+        if not future:
+            return None
+        prefix = "Out" if len(future) == len(self.editions) else "New printing"
+        return f"{prefix} {min(future):%b %-d, %Y}"
+
 
 class Edition(Base):
     """One printing of a volume. Reprints get a new ISBN and release date."""
@@ -96,6 +120,15 @@ class Edition(Base):
     isbn_note: Mapped[str | None] = mapped_column(Text)  # e.g. which cover the printing uses
 
     volume: Mapped[Volume] = relationship(back_populates="editions")
+
+    @property
+    def is_upcoming(self) -> bool:
+        return self.release_date is not None and self.release_date > date.today()
+
+    @property
+    def cover_note(self) -> str:
+        """isbn_note without the ISBN it ends with: "Incredible Hulk #5 cover"."""
+        return re.sub(r":?\s*978-?\d{10}\s*$", "", self.isbn_note or "")
 
 
 class Creator(Base):
