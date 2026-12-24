@@ -1,0 +1,3 @@
+/* Scan only the templates. By default Tailwind also scans the folder it runs from,
+   so class-like words in Python files would end up in the built CSS. */
+@import "tailwindcss" source("../app/templates");

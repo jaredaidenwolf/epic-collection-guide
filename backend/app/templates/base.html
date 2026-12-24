@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Epic Collection Guide{% endblock %}</title>
+  <link rel="stylesheet" href="{{ path_for('static', path='css/styles.css') }}">
+  {# app.js first: deferred scripts run in order, and Alpine needs volumeStatus() when it starts #}
+  <script defer src="{{ path_for('static', path='js/app.js') }}"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.17.6/dist/cdn.min.js" integrity="sha384-xIMl+lkjsDN8G/RIDBscY4bn6EwDgUiYfxXAt02gtaARqjJCvekwd9j1fMnY6n5x" crossorigin="anonymous"></script>
+</head>
+<body class="flex min-h-screen flex-col bg-stone-50 text-stone-900">
+  <header class="bg-stone-950 text-white">
+    <div class="mx-auto max-w-6xl px-6 py-4">
+      <a href="{{ path_for('index') }}" class="text-lg font-bold tracking-tight">Epic Collection Guide</a>
+    </div>
+  </header>
+  <main class="mx-auto w-full max-w-6xl flex-1 p-6">{% block content %}{% endblock %}</main>
+  <footer class="mx-auto w-full max-w-6xl px-6 py-8 text-sm text-stone-600">
+    An unofficial fan guide, not affiliated with Marvel.
+    Catalog data from <a href="https://en.wikipedia.org/wiki/Marvel_Epic_Collection" class="underline">Wikipedia</a>
+    (<a href="https://creativecommons.org/licenses/by-sa/4.0/" class="underline">CC BY-SA 4.0</a>).
+  </footer>
+</body>
+</html>

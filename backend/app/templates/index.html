@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "_macros.html" import cover, status_buttons with context %}
+{% set field = "rounded border border-stone-300 bg-white p-2" %}
+{% block content %}
+<h1 class="sr-only">Marvel Epic Collection volumes</h1>
+<form method="get" class="mb-6 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+  <input type="search" name="q" value="{{ q or '' }}" aria-label="Search" placeholder="Search titles, series, issues" class="{{ field }} sm:col-span-2 lg:col-span-4">
+  <select name="line" aria-label="Line" class="{{ field }}">
+    <option value="">All lines</option>
+    {% for l in lines %}
+    <option value="{{ l.slug }}" {{ 'selected' if l.slug == line }}>{{ l.name }}</option>
+    {% endfor %}
+  </select>
+  <select name="series" aria-label="Series" class="{{ field }}">
+    <option value="">All series</option>
+    {% for l in lines %}
+    <optgroup label="{{ l.name }}">
+      {% for s in l.series|sort(attribute='name') %}
+      <option value="{{ s.slug }}" {{ 'selected' if s.slug == series }}>{{ s.name }}</option>
+      {% endfor %}
+    </optgroup>
+    {% endfor %}
+  </select>
+  <select name="decade" aria-label="Decade" class="{{ field }}">
+    <option value="">All decades</option>
+    {% for d in decades %}
+    <option value="{{ d }}" {{ 'selected' if d == decade }}>{{ d }}s</option>
+    {% endfor %}
+  </select>
+  <select name="sort" aria-label="Sort by" class="{{ field }}">
+    <option value="number">Sort by series and number</option>
+    <option value="title" {{ 'selected' if sort == 'title' }}>Sort by title</option>
+  </select>
+  <div class="flex items-center gap-4 sm:col-span-2 lg:col-span-4">
+    <button class="cursor-pointer rounded bg-stone-900 px-4 py-2 font-medium text-white hover:bg-stone-700">Apply</button>
+    <label class="flex items-center gap-2"><input type="checkbox" name="upcoming" value="true" {{ 'checked' if upcoming }}> Upcoming only</label>
+    {% if filtered %}<a href="{{ path_for('index') }}" class="underline">Clear</a>{% endif %}
+    <p class="ml-auto text-stone-600">{{ total }} volume{{ '' if total == 1 else 's' }}</p>
+  </div>
+</form>
+
+{% if volumes %}
+<ul class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+  {% for v in volumes %}
+  {# a row on phones, a stacked card from sm up #}
+  <li class="flex gap-4 sm:flex-col sm:gap-2">
+    <a href="{{ path_for('volume_page', slug=v.slug) }}" tabindex="-1" aria-hidden="true" class="w-28 shrink-0 sm:w-full">{{ cover(v) }}</a>
+    <div class="min-w-0">
+      <a href="{{ path_for('volume_page', slug=v.slug) }}" class="group">
+        <p class="text-sm text-stone-600">{{ v.series.name }} · {{ v.series.line.name }} {{ v.number_text }}</p>
+        <p class="font-semibold group-hover:underline">{{ v.title }}</p>
+      </a>
+      {% if v.upcoming_text %}<p class="text-sm text-amber-800">{{ v.upcoming_text }}</p>{% endif %}
+      <div class="mt-2">{{ status_buttons(v) }}</div>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="py-12 text-center text-stone-600">No volumes match.</p>
+{% endif %}
+
+{% if pages > 1 %}
+<nav aria-label="Pages" class="mt-10 flex items-center justify-center gap-6 text-sm">
+  {% if page > 1 %}<a href="{{ page_url(page - 1) }}" rel="prev" class="underline">Previous</a>{% endif %}
+  <span>Page {{ page }} of {{ pages }}</span>
+  {% if page < pages %}<a href="{{ page_url(page + 1) }}" rel="next" class="underline">Next</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}
