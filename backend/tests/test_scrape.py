@@ -1,6 +1,12 @@
+import pytest
 from bs4 import BeautifulSoup
 
-from scripts.scrape_wikipedia import parse_table, table_to_grid
+from scripts.scrape_wikipedia import (
+    SERIES_LINES,
+    check_rows,
+    parse_table,
+    table_to_grid,
+)
 
 
 def _table(html: str):
@@ -52,9 +58,27 @@ def test_repeated_column_names_keep_every_value():
     assert record["ISBN"] == "978-0785188346" and record["ISBN (2)"] == "978-1302900001"
 
 
-def test_a_short_row_is_flagged():
+def test_a_row_with_missing_or_extra_cells_is_flagged():
     table = _table("""<table class="wikitable">
       <tr><th>#</th><th>Subtitle</th><th>ISBN</th></tr>
-      <tr><td>7</td><td>Origin</td></tr></table>""")
-    [record] = parse_table(table, "Epic Collection", "ASM", "ASM")
-    assert record["cells_missing"] == 1
+      <tr><td>7</td><td>Origin</td></tr>
+      <tr><td>8</td><td>Origin</td><td>TBA</td><td>extra</td></tr></table>""")
+    short, long = parse_table(table, "Epic Collection", "ASM", "ASM")
+    assert (short["cells_off"], long["cells_off"]) == (-1, 1)
+
+
+def _rows(**counts):
+    lines = dict.fromkeys(SERIES_LINES.values(), 10) | {k.replace("_", " "): n for k, n in counts.items()}
+    return [{"series_line": line} for line, n in lines.items() for _ in range(n)]
+
+
+def test_a_scrape_that_lost_rows_is_refused():
+    check_rows(_rows(), previous=[])
+    check_rows(_rows(Epic_Collection=9), previous=_rows())
+    with pytest.raises(ValueError, match="no rows found"):
+        check_rows([], previous=[])
+    with pytest.raises(ValueError, match="no rows found"):
+        check_rows(_rows(Epic_Collection=0), previous=_rows(), allow_fewer=True)
+    with pytest.raises(ValueError, match="from 10 rows to 5"):
+        check_rows(_rows(Epic_Collection=5), previous=_rows())
+    check_rows(_rows(Epic_Collection=5), previous=_rows(), allow_fewer=True)

@@ -51,7 +51,8 @@ def test_clean_skips_cancelled_printings_and_drops_all_cancelled_volumes():
 
 
 def test_clean_applies_hand_fixes():
-    fixes = {"amazing-spider-man-epic-1": {"artists": "Steve Ditko, Jack Kirby", "_note": "why"}}
+    fixes = {"amazing-spider-man-epic-1": {
+        "artists": {"from": "Steve Ditko", "to": "Steve Ditko, Jack Kirby"}, "_note": "why"}}
     [volume] = clean([_row()], fixes)
     assert volume["artists"] == "Steve Ditko, Jack Kirby"
     assert "_note" not in volume
@@ -59,9 +60,9 @@ def test_clean_applies_hand_fixes():
 
 def test_hand_fix_for_a_missing_slug_fails_loudly():
     with pytest.raises(ValueError, match="no volume"):
-        clean([_row()], {"amazing-spider-man-epic-99": {"artists": "X"}})
+        clean([_row()], {"amazing-spider-man-epic-99": {"artists": {"from": "Steve Ditko", "to": "X"}}})
     with pytest.raises(ValueError, match="no field"):
-        clean([_row()], {"amazing-spider-man-epic-1": {"artsts": "X"}})
+        clean([_row()], {"amazing-spider-man-epic-1": {"artsts": {"from": "Steve Ditko", "to": "X"}}})
 
 
 def test_parse_isbn_stops_at_thirteen_digits():
@@ -77,12 +78,27 @@ def test_two_books_with_the_same_key_fail_loudly():
         clean([_row(**{"#": "", "Subtitle": ""})])
 
 
-def test_a_short_row_needs_a_hand_fix():
-    rows = [_row(cells_missing=1)]
-    with pytest.raises(ValueError, match="missing a cell"):
-        clean(rows)
-    [volume] = clean(rows, {"amazing-spider-man-epic-1": {"_note": "checked"}})
-    assert volume["slug"] == "amazing-spider-man-epic-1"
+def test_a_hand_fix_expires_when_the_source_changes():
+    with pytest.raises(ValueError, match="update or remove"):
+        clean([_row(Artists="Steve Ditko, Jack Kirby")],
+              {"amazing-spider-man-epic-1": {"artists": {"from": "Steve Ditko Jack Kirby", "to": "X"}}})
+
+
+def test_a_shifted_row_needs_its_own_marker():
+    slug = "amazing-spider-man-epic-1"
+    other_fix = {"artists": {"from": "Steve Ditko", "to": "X"}, "_note": "unrelated"}
+    for off in (-1, 1):
+        with pytest.raises(ValueError, match="missing or extra cells"):
+            clean([_row(cells_off=off)], {slug: other_fix})
+        [volume] = clean([_row(cells_off=off)], {slug: other_fix | {"_cells_off": off}})
+        assert volume["slug"] == slug
+    with pytest.raises(ValueError, match="missing or extra cells"):  # the page was repaired
+        clean([_row()], {slug: {"_cells_off": -1}})
+
+
+def test_no_rows_fails_loudly():
+    with pytest.raises(ValueError, match="no rows"):
+        clean([])
 
 
 def test_every_isbn_column_becomes_a_printing():

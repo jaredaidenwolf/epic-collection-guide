@@ -1,7 +1,6 @@
 """Load data/processed/volumes_clean.json into Postgres. Safe to re-run."""
 import json
 import sys
-from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
 
@@ -19,11 +18,10 @@ from app.models import (
     VolumeCreator,
 )
 from scripts.clean_volumes import slugify
-from scripts.names import creator_slug, has_accents, split_names
+from scripts.names import ROLES, creator_slug, display_names, split_names
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA = REPO_ROOT / "data" / "processed" / "volumes_clean.json"
-ROLES = (("writer", "writers"), ("artist", "artists"))
 
 
 def get_or_create(db: Session, model, lookup: dict, **values):
@@ -33,23 +31,6 @@ def get_or_create(db: Session, model, lookup: dict, **values):
         db.add(obj)
         db.flush()  # assigns obj.id
     return obj
-
-
-def display_names(items: list[dict]) -> dict[str, str]:
-    """For each creator slug, the spelling to show.
-
-    An accented spelling wins first: accents get dropped in typing far more often
-    than added, so "George Pérez" (1 cell) beats "George Perez" (13). Otherwise the
-    most common wins ("John Romita Jr." 24 cells, "John Romita Jr" 3); ties go to
-    the first seen. Either way the result doesn't depend on seeding order.
-    """
-    spellings: dict[str, Counter] = defaultdict(Counter)
-    for item in items:
-        for _, field in ROLES:
-            for name in split_names(item[field]):
-                spellings[creator_slug(name)][name] += 1
-    return {slug: max(counts, key=lambda n: (has_accents(n), counts[n]))
-            for slug, counts in spellings.items()}
 
 
 def sync_creators(db: Session, names: dict[str, str]) -> dict[str, Creator]:
@@ -76,8 +57,11 @@ def sync_creators(db: Session, names: dict[str, str]) -> dict[str, Creator]:
 def seed() -> None:
     items = json.loads(DATA.read_text())
     # clean_volumes rewrites the JSON without "cover" keys; seeding that would
-    # quietly set every volume's cover to NULL.
-    if items and not any("cover" in item for item in items):
+    # quietly set every volume's cover to NULL. So would a JSON where every cover is
+    # null, and an empty one would delete every creator.
+    if not items:
+        sys.exit(f"{DATA.name} is empty: re-run the pipeline before seeding.")
+    if not any(item.get("cover") for item in items):
         sys.exit(f"{DATA.name} has no cover paths: run scripts.fetch_covers before seeding.")
     names = display_names(items)
     with SessionLocal() as db:

@@ -4,6 +4,7 @@ Fetches once and caches the HTML; parsing runs from the cache.
 """
 import json
 import sys
+from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -31,6 +32,9 @@ SERIES_LINES = {
 # (checked 2026-12-24): Epic uses "Spine lettering", Modern Era "Title lettering",
 # Ultimate "Spine color". All three land in the spine_lettering field.
 COLOUR_CAPTIONS = ("Spine lettering", "Title lettering", "Spine color")
+# The page only grows, so a line losing more than this share of its rows since
+# the last scrape means the page's structure changed, not its content.
+MAX_SHRINK = 0.10
 
 
 def fetch_html(refresh: bool = False) -> str:
@@ -124,11 +128,11 @@ def parse_table(table: Tag, line: str, group: str, series: str) -> list[dict]:
         if len(set(row)) <= 1:  # full-width notes such as "Jump to: ..."
             continue
         record = {"#": ""} | dict(zip(header, row))  # "" when the table has no "#"
-        if len(row) < len(header):
-            # A cell is missing in the page's own HTML, so later columns shift
-            # left. The flag makes clean_volumes refuse the row until a hand fix
-            # in data/hand_fixes.json says someone has checked it.
-            record["cells_missing"] = len(header) - len(row)
+        if len(row) != len(header):
+            # A cell is missing (-1) or extra (+1) in the page's own HTML, so later
+            # columns are shifted. The flag makes clean_volumes refuse the row until
+            # data/hand_fixes.json says someone has checked it.
+            record["cells_off"] = len(row) - len(header)
             print(f"warning: {series} {row[0]!r}: {len(row)} cells for "
                   f"{len(header)} columns; check this row by hand", file=sys.stderr)
         record.update({
@@ -162,9 +166,27 @@ def scrape(html: str) -> list[dict]:
     return results
 
 
+def check_rows(rows: list[dict], previous: list[dict], allow_fewer: bool = False) -> None:
+    """Raise if a line has no rows, or far fewer than last time.
+
+    A renamed heading or table class makes scrape() return less without any
+    error, and the later steps would then delete covers and creators to match.
+    """
+    now = Counter(r["series_line"] for r in rows)
+    before = Counter(r["series_line"] for r in previous)
+    for line in SERIES_LINES.values():
+        if not now[line]:
+            raise ValueError(f"no rows found for {line!r}: has the page's structure changed?")
+        if not allow_fewer and now[line] < before[line] * (1 - MAX_SHRINK):
+            raise ValueError(f"{line!r} went from {before[line]} rows to {now[line]}; "
+                             "if the page really shrank, re-run with --allow-fewer")
+
+
 if __name__ == "__main__":
     html = fetch_html(refresh="--refresh" in sys.argv)
     rows = scrape(html)
+    previous = json.loads(OUTPUT.read_text())["rows"] if OUTPUT.exists() else []
+    check_rows(rows, previous, allow_fewer="--allow-fewer" in sys.argv)  # before writing
     OUTPUT.write_text(json.dumps(
         {"source": WIKIPEDIA_URL, "scraped_on": date.today().isoformat(), "rows": rows},
         indent=2, ensure_ascii=False,

@@ -58,27 +58,47 @@ def is_cancelled(row: dict) -> bool:
 
 
 def apply_hand_fixes(volumes: list[dict], fixes: dict[str, dict]) -> None:
-    """Overwrite fields with hand corrections: {slug: {field: value, "_note": why}}.
+    """Apply hand corrections: {slug: {field: {"from": source, "to": value}, "_note": why}}.
 
-    Fails on an unknown slug or field, so a re-scrape that renames a volume
-    can't silently drop a fix.
+    Raises on an unknown slug or field, and when the source no longer says "from".
+    So once Wikipedia changes, a fix can't silently hide the new value.
     """
     by_slug = {v["slug"]: v for v in volumes}
     for slug, fields in fixes.items():
         if slug not in by_slug:
             raise ValueError(f"hand_fixes.json: no volume with slug {slug!r}")
-        for field, value in fields.items():
-            if field == "_note":
+        for field, change in fields.items():
+            if field.startswith("_"):  # "_note", "_cells_off"
                 continue
             if field not in by_slug[slug]:
                 raise ValueError(f"hand_fixes.json: {slug!r} has no field {field!r}")
-            by_slug[slug][field] = value
+            if by_slug[slug][field] != change["from"]:
+                raise ValueError(f"hand_fixes.json: {slug!r} {field} is now {by_slug[slug][field]!r}, "
+                                 f"not {change['from']!r}; update or remove the fix")
+            by_slug[slug][field] = change["to"]
+
+
+def check_shifted_rows(shifted: dict[str, set[int]], fixes: dict[str, dict]) -> None:
+    """Every row with a missing or extra cell needs a matching "_cells_off" in hand_fixes.json.
+
+    Such a row's values sit in the wrong columns. A separate marker, so fixing
+    another field doesn't count as having checked the row. A marker whose row has
+    since been repaired (or shifted differently) raises too.
+    """
+    checked = {slug: {f["_cells_off"]} for slug, f in fixes.items() if "_cells_off" in f}
+    wrong = {slug: sorted(shifted.get(slug, set())) for slug in shifted.keys() | checked.keys()
+             if shifted.get(slug) != checked.get(slug)}
+    if wrong:
+        raise ValueError("rows with missing or extra cells don't match the _cells_off markers in "
+                         f"hand_fixes.json (found: {wrong}); check them on the page")
 
 
 def clean(rows: list[dict], hand_fixes: dict[str, dict] | None = None) -> list[dict]:
+    if not rows:
+        raise ValueError("no rows to clean: re-run scripts.scrape_wikipedia")
     hand_fixes = hand_fixes or {}
     volumes: dict[str, dict] = {}
-    short_rows: set[str] = set()  # volumes with a row missing a cell (values shifted)
+    shifted: dict[str, set[int]] = {}  # volumes with a missing (-1) or extra (+1) cell
     for row in rows:
         # Cancelled printings are skipped, so a volume whose rows are all cancelled never appears
         if is_cancelled(row):
@@ -93,8 +113,8 @@ def clean(rows: list[dict], hand_fixes: dict[str, dict] | None = None) -> list[d
                     or (row.get("Issues collected") or None) != first["issues_collected"]):
                 raise ValueError(f"{slug}: two different books share this slug "
                                  f"({first['subtitle']!r} and {row.get('Subtitle')!r})")
-        if row.get("cells_missing"):
-            short_rows.add(slug)
+        if row.get("cells_off"):
+            shifted.setdefault(slug, set()).add(row["cells_off"])
         volume = volumes.setdefault(slug, {
             "slug": slug,
             "series_line": row["series_line"],
@@ -127,11 +147,7 @@ def clean(rows: list[dict], hand_fixes: dict[str, dict] | None = None) -> list[d
         volume["editions"].sort(key=lambda e: e["release_date"] or "9999")
         for i, edition in enumerate(volume["editions"], start=1):
             edition["printing"] = i
-    # A short row's values sit in the wrong columns. Refuse it until a hand fix
-    # (even one with just a "_note") records that someone has checked it.
-    unchecked = sorted(short_rows - hand_fixes.keys())
-    if unchecked:
-        raise ValueError(f"rows missing a cell need an entry in hand_fixes.json: {unchecked}")
+    check_shifted_rows(shifted, hand_fixes)
     result = list(volumes.values())
     apply_hand_fixes(result, hand_fixes)
     return result
@@ -150,5 +166,5 @@ if __name__ == "__main__":
     kept = {v["slug"] for v in volumes}
     dropped = sorted({volume_slug(r) for r in cancelled} - kept)
     print(f"Skipped {len(cancelled)} cancelled printings; dropped {len(dropped)} volumes: {', '.join(dropped)}")
-    print(f"Applied hand fixes to {len(fixes)} volumes from {HAND_FIXES.relative_to(REPO_ROOT)}")
+    print(f"Applied hand fixes or row checks to {len(fixes)} volumes from {HAND_FIXES.relative_to(REPO_ROOT)}")
     print(f"Wrote {OUTPUT.relative_to(REPO_ROOT)}; inspect the gaps before seeding.")

@@ -33,7 +33,17 @@ PLACEHOLDER_MD5S = {
 SIZES = {"card": 300, "detail": 600}  # output widths in px
 
 
+class FetchFailed(Exception):
+    """PRH didn't give a clear answer, so this ISBN may still have a cover."""
+
+
 def download(client: httpx.Client, isbn: str) -> Path | None:
+    """The cached original, downloading it if needed. None means PRH has no cover.
+
+    Anything unclear (timeout, 5xx, HTML page, cut-off image) raises FetchFailed
+    instead. That includes a hi-res failure: falling back to the standard size
+    would cache the small file for good.
+    """
     path = ORIGINALS / f"{isbn}.jpg"
     if path.exists():
         return path
@@ -41,73 +51,109 @@ def download(client: httpx.Client, isbn: str) -> Path | None:
         try:
             response = client.get(url.format(isbn=isbn))
         except httpx.HTTPError as exc:
-            # One timeout shouldn't end a 15-minute run; the next run retries this ISBN
-            print(f"warning: {isbn}: {exc!r}")
-            continue
+            raise FetchFailed(repr(exc)) from exc
         finally:
             time.sleep(1)  # be polite: one request a second
-        if (response.status_code == 200
-                and response.headers.get("content-type", "").startswith("image/")
-                and hashlib.md5(response.content).hexdigest() not in PLACEHOLDER_MD5S
-                and is_image(response.content)):
-            path.write_bytes(response.content)
-            return path
+        if response.status_code == 404:
+            continue
+        if response.status_code != 200:
+            raise FetchFailed(f"HTTP {response.status_code} from {response.url}")
+        if hashlib.md5(response.content).hexdigest() in PLACEHOLDER_MD5S:
+            continue
+        if not is_image(response.content):
+            raise FetchFailed(f"not a complete image: {response.url}")
+        path.write_bytes(response.content)
+        return path
     return None
 
 
 def is_image(data: bytes) -> bool:
-    """False for an HTML error page or a truncated download, so neither gets cached."""
+    """False for an HTML error page or a truncated download, so neither gets cached.
+
+    load() decodes every pixel. verify() isn't enough: it accepts a JPEG cut off
+    partway through its image data.
+    """
     try:
-        Image.open(BytesIO(data)).verify()
+        Image.open(BytesIO(data)).load()
     except (OSError, SyntaxError):  # PIL raises SyntaxError for some broken files
         return False
     return True
 
 
-def publish(original: Path, isbn: str) -> dict[str, str] | None:
+def published(isbn: str) -> dict[str, str] | None:
+    """Paths of the WebP files already made for this ISBN, if any.
+
+    They're committed, so a fresh clone needs no downloads for them. A card
+    without a detail file means the original was small and one file serves both.
+    """
+    card, detail = (PUBLIC / f"{isbn}-{name}.webp" for name in ("card", "detail"))
+    if not card.exists():
+        return None
+    return {"card": f"covers/{card.name}",
+            "detail": f"covers/{(detail if detail.exists() else card).name}"}
+
+
+def publish(original: Path, isbn: str) -> dict[str, str]:
     """Write the card and detail WebP files, named by the ISBN they come from.
 
     Naming by ISBN rather than slug means a volume whose newest printing gets a
-    cover later switches to it, instead of keeping a stale file. Returns None
+    cover later switches to it, instead of keeping a stale file. Raises FetchFailed
     (and deletes the cached original) if the original can't be read.
     """
     try:
         image = Image.open(BytesIO(original.read_bytes())).convert("RGB")
     except (OSError, SyntaxError) as exc:
-        print(f"warning: {original.name} is not a readable image ({exc}); deleted")
         original.unlink()
-        return None
-    paths = {}
-    for name, width in SIZES.items():
-        if paths and image.width <= SIZES["card"]:
-            paths[name] = paths["card"]  # small original: one file serves both
-            continue
-        out = PUBLIC / f"{isbn}-{name}.webp"
-        if not out.exists():
-            copy = image.copy()
-            if copy.width > width:  # never upscale
-                copy.thumbnail((width, width * 2))
-            copy.save(out, "WEBP", quality=82)
-        paths[name] = f"covers/{out.name}"
-    return paths
+        raise FetchFailed(f"cached original was unreadable, deleted it: {exc}") from exc
+    # Card last: published() takes a card on its own to mean "small original", so
+    # an interrupted run must not leave a card without its detail file.
+    names = ["detail", "card"] if image.width > SIZES["card"] else ["card"]
+    if names == ["card"]:
+        (PUBLIC / f"{isbn}-detail.webp").unlink(missing_ok=True)  # from an earlier size setting
+    for name in names:
+        copy = image.copy()
+        if copy.width > SIZES[name]:  # never upscale
+            copy.thumbnail((SIZES[name], SIZES[name] * 2))
+        buffer = BytesIO()
+        copy.save(buffer, "WEBP", quality=82)
+        (PUBLIC / f"{isbn}-{name}.webp").write_bytes(buffer.getvalue())
+    return published(isbn)
 
 
-def main(limit: int | None = None) -> None:
+def find_cover(client: httpx.Client, volume: dict, rebuild: bool) -> dict[str, str] | None:
+    # Newest printing first: it's the one currently on sale
+    for edition in reversed(volume["editions"]):
+        isbn = edition["isbn"]
+        if not rebuild and (cover := published(isbn)):
+            return cover
+        if original := download(client, isbn):
+            return publish(original, isbn)
+    return None
+
+
+def main(limit: int | None = None, rebuild: bool = False) -> None:
     ORIGINALS.mkdir(parents=True, exist_ok=True)
     PUBLIC.mkdir(parents=True, exist_ok=True)
     volumes = json.loads(VOLUMES.read_text())[:limit]
-    missing = []
+    if not volumes:
+        sys.exit(f"{VOLUMES.name} is empty: re-run scripts.clean_volumes")
+    missing, failed = [], []
     with httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=30) as client:
         for volume in volumes:
-            volume["cover"] = None
-            # Newest printing first: it's the one currently on sale
-            for edition in reversed(volume["editions"]):
-                original = download(client, edition["isbn"])
-                if original and (cover := publish(original, edition["isbn"])):
-                    volume["cover"] = cover
-                    break
+            try:
+                volume["cover"] = find_cover(client, volume, rebuild)
+            except FetchFailed as exc:
+                # One timeout shouldn't end a 15-minute run
+                print(f"warning: {volume['slug']}: {exc}", file=sys.stderr)
+                failed.append(volume["slug"])
+                continue
             if volume["cover"] is None:
                 missing.append(volume["slug"])
+    if failed:
+        # Writing now would record "no cover" for these, and the cleanup below would
+        # delete their files. Downloads so far are cached, so a re-run is quick.
+        sys.exit(f"{len(failed)} volumes failed, so {VOLUMES.name} wasn't changed and no covers "
+                 f"were deleted. Re-run to retry: {failed[:20]}")
     if limit is None:
         VOLUMES.write_text(json.dumps(volumes, indent=2, ensure_ascii=False))
         # Remove files no volume uses any more (a newer printing's cover replaced them)
@@ -120,4 +166,6 @@ def main(limit: int | None = None) -> None:
 
 
 if __name__ == "__main__":
-    main(int(sys.argv[1]) if len(sys.argv) > 1 else None)
+    # --rebuild remakes every WebP file, e.g. after changing SIZES or the quality
+    args = [a for a in sys.argv[1:] if a != "--rebuild"]
+    main(int(args[0]) if args else None, rebuild="--rebuild" in sys.argv)

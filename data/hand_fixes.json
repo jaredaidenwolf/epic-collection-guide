@@ -1,26 +1,38 @@
 {
   "daredevil-epic-14": {
-    "artists": "Mark Bagley, John Romita Jr., Angel Medina",
+    "artists": {
+      "from": "Mark Bagley, John Romita Jr. Angel Medina",
+      "to": "Mark Bagley, John Romita Jr., Angel Medina"
+    },
     "_note": "Source cell is missing the comma between John Romita Jr. and Angel Medina"
   },
   "x-men-epic-5": {
-    "artists": "Dave Cockrum, John Byrne",
+    "artists": {
+      "from": "Dave Cockrum John Byrne",
+      "to": "Dave Cockrum, John Byrne"
+    },
     "_note": "Source cell is missing the comma between Dave Cockrum and John Byrne"
   },
   "punisher-epic-1": {
-    "writers": "Gerry Conway, Marv Wolfman, Dennis O’Neil, Mike Barr, Roger McKenzie, Frank Miller, Bill Mantlo & Archie Goodwin",
+    "writers": {
+      "from": "Gerry Conway, Marv Wolfman, Dennis O’Neill, Mike Barr, Roger McKenzie, Frank Miller, Bill Mantlo & Archie Goodwin",
+      "to": "Gerry Conway, Marv Wolfman, Dennis O’Neil, Mike Barr, Roger McKenzie, Frank Miller, Bill Mantlo & Archie Goodwin"
+    },
     "_note": "Source cell misspells Dennis O’Neil as O’Neill"
   },
   "black-widow-modern-era-2": {
-    "writers": "Paul Cornell, Marjorie Liu, Duane Swierczynski, Jim McCann",
+    "writers": {
+      "from": "Paul Cornell, Marjorie Liu, Duane Swierczynski, Jim Mccann",
+      "to": "Paul Cornell, Marjorie Liu, Duane Swierczynski, Jim McCann"
+    },
     "_note": "Source cell spells Jim McCann as Mccann"
   },
   "iron-man-modern-era-7": {
-    "page_count": null,
+    "_cells_off": -1,
     "_note": "Row has 9 cells for 10 columns on the page (checked 2026-12-24): the release month 'Jul 2027' sits under Pages, so page_count is empty, and writers and artists are blank on the page itself. No ISBN yet."
   },
   "venom-modern-era-3": {
-    "page_count": null,
+    "_cells_off": -1,
     "_note": "Row has 9 cells for 10 columns on the page (checked 2026-12-24): the release month 'Jul 2027' sits under Pages, so page_count is empty, and writers and artists are blank on the page itself. No ISBN yet."
   }
 }
