@@ -83,3 +83,7 @@ Record each section's differences from the guide here, since the guide itself ca
   - **SQLAlchemy 2.1 defaults `postgresql://` to psycopg 3.** The rewrite in `config.py` is kept, since the docs prefer naming the driver explicitly, and its comment was corrected.
   - **Forward references in the models are unquoted** (`Mapped[list[SeriesLine]]`). Ruff 0.17 flags the quotes (UP037), because Python 3.14 evaluates annotations lazily. Tested: SQLAlchemy 2.1 resolves them fine.
   - **Alembic runs ruff on new revisions.** A `post_write_hooks` entry in `alembic.ini` runs `ruff check --fix`, because ruff 0.17's default rules (import order, `X | Y` unions) fail on Alembic's template. `pyproject.toml` marks `alembic` as third-party for ruff's isort, since the local `alembic/` folder confuses it.
+- **§5 FastAPI application.** Done. `main.py` follows the guide. Differences from the guide:
+  - **Router stubs and `static/` were created early.** `app/routers/api.py` and `pages.py` hold empty routers, and `app/static/` has a `.gitkeep`, so the app starts before §7 and §9 fill them in.
+  - **Search escapes `%` and `_`.** `list_volumes` uses `icontains(q, autoescape=True)` instead of `ilike(f"%{q}%")`, so a search for "100%" or "X_Men" treats those characters as text rather than wildcards.
+  - **`get_volume` loads more up front:** each credit's creator and the series' line, which the §7.4 detail page shows. Tested: 7 queries to load a volume and none while the page reads it.
