@@ -1,0 +1,73 @@
+# Epic Collection Guide
+
+Phase 0 of epiccollectionguide.com: a catalog of Marvel Epic Collection volumes, built with FastAPI and Jinja2 and backed by Postgres.
+
+## The guide (source of truth, read-only)
+
+`/Users/jaredaidenwolf/Obsidian/ai-engineering/curriculum/track-b-project-epic-guides/epic-collection-technical-setup.md`
+
+- **Never edit it.** It lives in the user's Obsidian vault. If it's wrong or out of date, say so and let the user decide.
+- It was last checked against live sources on 2026-12-13. Before following its commands, check the current docs for each tool or service (uv, Python, FastAPI, psycopg 3, SQLAlchemy/Alembic, Tailwind v4 standalone CLI, Alpine, Docker/Compose, Railway). Where they disagree, follow the docs and report the change.
+- The Wikipedia scraper (§6) depends on the live page's structure. Check it against the page before trusting it.
+
+## Ground rules
+
+- Work **one guide section at a time**: say what you plan to do, make the changes, run the guide's checks or commands, summarise what changed and anything that differed from the guide, then **stop** so the user can review and commit.
+- **Don't commit, push or open PRs** unless asked.
+- Don't install tools without asking.
+- This is a portfolio project the user will explain in interviews. When a choice isn't obvious, give the reason in a sentence.
+
+## Stack decisions (keep these)
+
+- **uv** for Python, the virtual env, dependencies and the lockfile (no venv or pip). Python 3.14.
+- **FastAPI**, with pages **rendered on the server with Jinja2**. Alpine.js handles small client-side state (owned/read/want in `localStorage`).
+- **PostgreSQL 17 in Docker Compose** locally (`pgvector/pgvector:pg17`, host port **5433**, because Homebrew Postgres already uses 5432). Railway Postgres in production.
+- **SQLAlchemy 2.x** (typed `Mapped[...]`, `select()` style) + **Alembic**; **psycopg 3** (`postgresql+psycopg://`).
+- **Tailwind CSS v4 standalone CLI**, no Node or npm. The built CSS is committed.
+- **Covers are downloaded and served from `/static/covers/`, never hot-linked.**
+- **Marvel only.** DC Finest is deferred (guide §13), along with everything else on that list.
+- One production **Dockerfile** (`backend/Dockerfile`) for local release checks and Railway.
+
+## Naming
+
+- Everything is named `epic-collection-guide`, after the domain: the GitHub repo (`jaredaidenwolf/epic-collection-guide`, renamed from `epic-collection` on 2026-12-24), the uv project and the Compose project. Where the guide writes `github.com/YOUR_USERNAME/epic-collection-guide` (for example, the scrapers' User-Agent), use `github.com/jaredaidenwolf/epic-collection-guide`.
+- The local checkout folder is still `~/Projects/epic-collection`. That's harmless: nothing depends on the folder name.
+
+## Layout
+
+- `backend/` is the uv project and the deployable app: `app/` (FastAPI, templates, static), `scripts/` (data pipeline), `alembic/`, `tests/`.
+- `data/raw/` holds scraped output (cached HTML is git-ignored), `data/processed/` the cleaned JSON, and `data/covers/original/` the downloaded originals (git-ignored).
+- `compose.yaml` sits at the repo root.
+
+## How to run things
+
+Commands only work once the section that adds them is done. Run these from `backend/`:
+
+```bash
+uv run uvicorn app.main:app --reload --port 8000   # dev server -> http://localhost:8000 (/docs for Swagger)
+uv add <pkg>    /    uv sync                       # deps (updates pyproject.toml + uv.lock)
+uv run alembic revision --autogenerate -m "..."    # read the generated file before applying
+uv run alembic upgrade head
+uv run python -m scripts.scrape_wikipedia          # --refresh to re-fetch the page
+uv run python -m scripts.clean_volumes
+uv run python -m scripts.fetch_covers [N]          # N = try N volumes, doesn't write JSON
+uv run python -m scripts.seed_db
+./tailwindcss -i styles/input.css -o app/static/css/styles.css --watch   # --minify before committing
+uv run pytest
+uv run ruff check .
+```
+
+Run these from the repo root (start OrbStack first with `orbctl start`):
+
+```bash
+docker compose up -d --wait                        # database only
+docker compose exec db psql -U epic epic_collection
+docker compose down -v                             # wipe the database
+docker compose --profile app up --build -d --wait  # app image + db (release check)
+```
+
+## Progress and deviations from the guide
+
+Record each section's differences from the guide here, since the guide itself can't be edited.
+
+- **§1 Repository setup.** Done. The repo already existed, so the creation step was skipped. `.gitignore` is GitHub's current Python template plus the guide's lines and `.DS_Store`. Only `data/raw/`, `data/processed/` and `docs/` were created now, each with a `.gitkeep`. Each `backend/` file is created by the section that introduces it.
