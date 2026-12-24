@@ -1,7 +1,7 @@
 import json
 from io import BytesIO
 
-import httpx
+import httpx2
 import pytest
 from PIL import Image
 
@@ -31,11 +31,11 @@ def dirs(tmp_path, monkeypatch):
 
 def _serve(monkeypatch, handler):
     """Answer every request with handler(request) instead of the network."""
-    real_client = httpx.Client
+    real_client = httpx2.Client
 
     def client(**_):
-        return real_client(transport=httpx.MockTransport(handler))
-    monkeypatch.setattr(fetch_covers.httpx, "Client", client)
+        return real_client(transport=httpx2.MockTransport(handler))
+    monkeypatch.setattr(fetch_covers.httpx2, "Client", client)
     return client()
 
 
@@ -68,7 +68,7 @@ def test_a_small_original_uses_one_file_for_both_sizes(dirs):
 
 
 def test_an_outage_changes_nothing(dirs, monkeypatch):
-    _serve(monkeypatch, lambda request: httpx.Response(503))
+    _serve(monkeypatch, lambda request: httpx2.Response(503))
     before = fetch_covers.VOLUMES.read_text()
     other = fetch_covers.PUBLIC / "9781302900001-card.webp"
     other.write_bytes(b"x")
@@ -89,15 +89,15 @@ def test_committed_covers_are_reused_without_a_request(dirs, monkeypatch):
 
 
 def test_a_hi_res_failure_does_not_cache_the_small_cover(dirs, monkeypatch):
-    client = _serve(monkeypatch, lambda request: httpx.Response(503) if "700jpg" in request.url.path
-                    else httpx.Response(200, content=_jpeg()))
+    client = _serve(monkeypatch, lambda request: httpx2.Response(503) if "700jpg" in request.url.path
+                    else httpx2.Response(200, content=_jpeg()))
     with pytest.raises(fetch_covers.FetchFailed, match="503"):
         fetch_covers.download(client, ISBN)
     assert not list(fetch_covers.ORIGINALS.iterdir())
 
 
 def test_rebuild_remakes_existing_files(dirs, monkeypatch):
-    _serve(monkeypatch, lambda request: httpx.Response(200, content=_jpeg()))
+    _serve(monkeypatch, lambda request: httpx2.Response(200, content=_jpeg()))
     fetch_covers.main()
     monkeypatch.setattr(fetch_covers, "SIZES", {"card": 100, "detail": 200})
     card = fetch_covers.PUBLIC / f"{ISBN}-card.webp"

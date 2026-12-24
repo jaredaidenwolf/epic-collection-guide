@@ -11,7 +11,7 @@ import time
 from io import BytesIO
 from pathlib import Path
 
-import httpx
+import httpx2
 from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -37,7 +37,7 @@ class FetchFailed(Exception):
     """PRH didn't give a clear answer, so this ISBN may still have a cover."""
 
 
-def download(client: httpx.Client, isbn: str) -> Path | None:
+def download(client: httpx2.Client, isbn: str) -> Path | None:
     """The cached original, downloading it if needed. None means PRH has no cover.
 
     Anything unclear (timeout, 5xx, HTML page, cut-off image) raises FetchFailed
@@ -50,7 +50,7 @@ def download(client: httpx.Client, isbn: str) -> Path | None:
     for url in COVER_URLS:
         try:
             response = client.get(url.format(isbn=isbn))
-        except httpx.HTTPError as exc:
+        except httpx2.HTTPError as exc:
             raise FetchFailed(repr(exc)) from exc
         finally:
             time.sleep(1)  # be polite: one request a second
@@ -120,7 +120,7 @@ def publish(original: Path, isbn: str) -> dict[str, str]:
     return published(isbn)
 
 
-def find_cover(client: httpx.Client, volume: dict, rebuild: bool) -> dict[str, str] | None:
+def find_cover(client: httpx2.Client, volume: dict, rebuild: bool) -> dict[str, str] | None:
     # Newest printing first: it's the one currently on sale
     for edition in reversed(volume["editions"]):
         isbn = edition["isbn"]
@@ -138,7 +138,7 @@ def main(limit: int | None = None, rebuild: bool = False) -> None:
     if not volumes:
         sys.exit(f"{VOLUMES.name} is empty: re-run scripts.clean_volumes")
     missing, failed = [], []
-    with httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=30) as client:
+    with httpx2.Client(headers={"User-Agent": USER_AGENT}, timeout=30) as client:
         for volume in volumes:
             try:
                 volume["cover"] = find_cover(client, volume, rebuild)
