@@ -142,6 +142,13 @@ def test_detail_page_of_a_volume_with_almost_nothing(client):
     assert "None" not in html
 
 
+def test_status_buttons_name_the_exact_volume(client):
+    # some series use one subtitle for every volume, so the label needs the line and number too
+    html = client.get("/").text
+    assert 'aria-label="Your status for Venom, Epic Collection Vol. 1: Symbiosis"' in html
+    assert 'aria-label="Your status for Venom, Modern Era Epic Collection: The Last Padawan"' in html
+
+
 def test_affiliate_links_appear_only_once_they_are_filled_in(client, db):
     assert "Affiliate links" not in client.get("/volumes/venom-1").text
     db.query(Volume).filter_by(slug="venom-1").update({"amazon_url": "https://example.com/buy"})

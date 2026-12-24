@@ -10,12 +10,13 @@ function volumeStatus(slug) {
       return { ...empty }; // storage is blocked, or the value isn't JSON
     }
   };
+  let saved = true; // false after a save has failed, until one succeeds
   return {
     status: load(),
     init() {
       // Going back to the grid restores the page as it was left, so re-read what
       // the detail page (pageshow) or another tab (storage) may have changed.
-      const sync = () => { this.status = load(); };
+      const sync = () => { if (saved) this.status = load(); };
       window.addEventListener("pageshow", sync);
       window.addEventListener("storage", sync);
     },
@@ -23,8 +24,9 @@ function volumeStatus(slug) {
       this.status[field] = !this.status[field];
       try {
         localStorage.setItem(key, JSON.stringify(this.status));
+        saved = true;
       } catch {
-        // storage is blocked: the button still works until the page closes
+        saved = false; // storage is blocked or full: the button still works until the page closes
       }
     },
   };

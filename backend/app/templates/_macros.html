@@ -16,7 +16,7 @@
 
 {# Owned / read / want buttons. Alpine draws them, because they do nothing without JavaScript. #}
 {% macro status_buttons(volume) %}
-<div x-data="volumeStatus('{{ volume.slug }}')" role="group" aria-label="Your status for {{ volume.series.name }}: {{ volume.title }}" class="flex gap-1.5 text-xs">
+<div x-data="volumeStatus('{{ volume.slug }}')" role="group" aria-label="Your status for {{ volume.series.name }}, {{ (volume.series.line.name ~ ' ' ~ volume.number_text)|trim }}: {{ volume.title }}" class="flex gap-1.5 text-xs">
   <template x-for="field in ['owned', 'read', 'want']">
     <button type="button" @click="toggle(field)" :aria-pressed="status[field]" x-text="field"
             :class="status[field] ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-300 text-stone-600 hover:border-stone-500'"
