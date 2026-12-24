@@ -87,3 +87,15 @@ Record each section's differences from the guide here, since the guide itself ca
   - **Router stubs and `static/` were created early.** `app/routers/api.py` and `pages.py` hold empty routers, and `app/static/` has a `.gitkeep`, so the app starts before §7 and §9 fill them in.
   - **Search escapes `%` and `_`.** `list_volumes` uses `icontains(q, autoescape=True)` instead of `ilike(f"%{q}%")`, so a search for "100%" or "X_Men" treats those characters as text rather than wildcards.
   - **`get_volume` loads more up front:** each credit's creator and the series' line, which the §7.4 detail page shows. Tested: 7 queries to load a volume and none while the page reads it.
+- **§6 Data ingestion.** In progress on branch `feat/data-ingestion`. §6.1–6.3 and §6.6 are done; covers (§6.4) and seeding (§6.5) come next. The live page was checked on 2026-12-24: the same `h2` ids, 102 tables, the three column layouts, about 670 rowspans. Result: 704 rows, 96 series, 595 volumes after cleaning (597 before cancelled ones are dropped); the guide had 690 rows and 583 volumes because the page has grown. Scraper changes:
+  - **Colour captions are worded per line:** Epic "Spine lettering", Modern Era "Title lettering", Ultimate "Spine color". All three are read into `spine_lettering`. The guide read only the first, losing 28 tables' colours.
+  - **Tables with `ISBN` + `Subtitle` but no `#` are kept** (Star Wars: Kanan, a single unnumbered book). The guide dropped it. Its slug uses the subtitle.
+  - **Short rows print a warning.** Iron Man (Modern Era) #7 and Venom (Modern Era) #3 are missing a cell in the page's own HTML, so their columns shift. Both are upcoming, with no ISBN.
+  - Extra tests: rowspan expansion, footnote removal, caption wordings, unnumbered tables, printing order.
+
+  Cleaning changes:
+  - **Hand fixes live in `data/hand_fixes.json`**, not in `volumes_clean.json` (the guide's suggestion), because every run overwrites the output. Shape: `{slug: {field: value, "_note": why}}`. `clean()` applies them last and raises on an unknown slug or field, so a re-scrape that renames a volume can't silently drop a fix. Current fixes: the missing commas in `daredevil-epic-14` and `x-men-epic-5` artists.
+  - **Cancelled printings are skipped** (`Released == "Cancelled"`), and a volume with no other rows disappears: Conan: King Conan Chronicles #2 and Master of Kung Fu #3. The script prints what it dropped.
+  - **Creator cells also split on "with"** ("Roy Thomas with Archie Goodwin", six cells). `split_names` lives in `scripts/names.py` for §6.5's seed script to import, instead of inside `seed_db.py` as in the guide. Tested against names like "Jose Kleber de Moura Jr." and "Roberto De La Torre".
+  - **The 14 announced volumes without an ISBN are kept**, but their month-only dates ("Sep 2027") have nowhere to go: release dates live on printings, and these have none. So §7.4's "upcoming" filter won't show them. A volume-level `expected_release` field could fix that later.
+  - Not fixed: `miles-morales-spider-man-modern-era-5` credits an artist only as "Ramón" (as on the page). It will seed as a one-word creator.
