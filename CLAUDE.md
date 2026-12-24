@@ -75,3 +75,4 @@ Record each section's differences from the guide here, since the guide itself ca
   - `--vcs none` is redundant: uv's docs say `--bare` already skips git initialisation. It was kept anyway.
   - The guide says skipping `fastapi[standard]` avoids OpenTelemetry. Plain `fastapi` 0.168 now depends on `opentelemetry-api` itself (just the API package, no exporters), so it's installed regardless.
   - Python 3.15 is out, but the project stays on 3.14 by decision.
+- **§3 Environment variables and settings.** Done, as in the guide. `app/__init__.py` was added so `app.config` imports. pydantic-settings' docs confirm that environment variables override `.env`. Catch: `.env` files are strict, so a key in `.env` with no matching `Settings` field fails at startup (`extra_forbidden`). When a later phase adds a key such as `OPENAI_API_KEY`, add the field to `Settings` in the same change.
