@@ -84,6 +84,7 @@ def test_series_volumes_by_title(client, db):
     ("q=%20asm%20", ["venom-1"]),
     ("q=100%25", []),
     ("q=venom", ["venom-1", "droids", "venom-m1", "kanan"]),
+    ("q=venom&limit=1", ["venom-1"]),
     ("q=venom&limit=2&offset=2", ["venom-m1", "kanan"]),
 ])
 def test_search(client, query, expected):
@@ -103,6 +104,7 @@ def test_search(client, query, expected):
     f"{VOLUMES}/search?q=a",
     f"{VOLUMES}/search?q=%20%20%20",
     f"{VOLUMES}/search?q=asm%00",
+    f"{VOLUMES}/search?q={'a' * 101}",
     f"{VOLUMES}/search?q=asm&limit=-1",
 ])
 def test_bad_values_are_422(client, url):

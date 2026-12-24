@@ -66,6 +66,9 @@ def _seed(db: Session) -> None:
     label_only = Volume(slug="droids", series=venom, number_label="Droids & Ewoks",
                         years_covered="1966, 1973–1976")
     label_only.editions = [Edition(isbn="9781302900003", printing=1, release_date=date(2016, 1, 1))]
+    # the modern series first, so that only sorting by line puts it second
+    db.add_all([venom_modern, venom])
+    db.flush()
     db.add_all([symbiosis, due, announced, label_only])
     db.flush()
     db.expunge_all()  # the app should load everything themselves

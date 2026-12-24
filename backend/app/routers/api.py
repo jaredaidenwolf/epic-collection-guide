@@ -31,7 +31,12 @@ def _no_nul(value: str) -> str:
 
 Db = Annotated[Session, Depends(get_db)]
 Slug = Annotated[str, AfterValidator(_no_nul)]
-SearchText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2), AfterValidator(_no_nul)]
+SearchText = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=2, max_length=100),
+    AfterValidator(_no_nul),
+    Query(description="Text to find in the subtitle, series name or collected issues, ignoring case"),
+]
 Sort = Literal["number", "title"]  # the keys of services.SORTS
 Limit = Annotated[int, Query(ge=1, le=200)]
 Offset = Annotated[int, Query(ge=0, le=100_000)]  # an unbounded number can overflow Postgres's bigint
