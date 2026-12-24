@@ -103,6 +103,14 @@ def test_filters(client, query, expected):
     assert _slugs(client, query) == expected
 
 
+@pytest.mark.parametrize("query", [
+    "?page=", "?page=0", "?page=-3", "?page=abc", "?upcoming=", "?upcoming=maybe", "?sort=nope",
+    "?decade=abc", "?decade=1995", "?decade=2147483640", "?decade=-99999999999999999999",
+])
+def test_values_that_make_no_sense_fall_back_to_the_defaults(client, query):
+    assert _slugs(client, query) == ["venom-1", "droids", "venom-m1", "kanan"]
+
+
 def test_paging_shows_each_volume_once_and_keeps_the_filters(client, monkeypatch):
     monkeypatch.setattr(pages, "PER_PAGE", 1)
     seen = [slug for page in range(1, 5) for slug in _slugs(client, f"?page={page}")]
@@ -150,7 +158,8 @@ def test_asset_links_have_no_host(client):
 
 
 def test_unknown_pages_are_html_and_unknown_api_paths_are_json(client):
-    page = client.get("/volumes/nope")
-    assert page.status_code == 404
-    assert "Page not found" in page.text
+    for path in ("/volumes/nope", "/volumes/a%00b", "/nope"):
+        page = client.get(path)
+        assert page.status_code == 404
+        assert "Page not found" in page.text
     assert client.get("/api/v1/nope").json() == {"detail": "Not Found"}
