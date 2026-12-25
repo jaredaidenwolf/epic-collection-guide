@@ -1,6 +1,6 @@
 # Epic Collection Guide
 
-Phase 0 of epiccollectionguide.com: a catalog of Marvel Epic Collection volumes, built with FastAPI and Jinja2 and backed by Postgres.
+Phase 0 of https://epiccollection.guide: a catalog of Marvel Epic Collection volumes, built with FastAPI and Jinja2 and backed by Postgres.
 
 ## The guide (source of truth, read-only)
 
@@ -31,7 +31,8 @@ Phase 0 of epiccollectionguide.com: a catalog of Marvel Epic Collection volumes,
 
 ## Naming
 
-- Everything is named `epic-collection-guide`, after the domain: the GitHub repo (`jaredaidenwolf/epic-collection-guide`, renamed from `epic-collection` on 2026-12-24), the uv project and the Compose project. Where the guide writes `github.com/YOUR_USERNAME/epic-collection-guide` (for example, the scrapers' User-Agent), use `github.com/jaredaidenwolf/epic-collection-guide`.
+- The site's address is **`epiccollection.guide`** (chosen 2026-12-25: shorter, and it says what the site is). `epiccollectionguide.com` redirects to it.
+- Everything is named `epic-collection-guide`: the GitHub repo (`jaredaidenwolf/epic-collection-guide`, renamed from `epic-collection` on 2026-12-24), the uv project and the Compose project. Where the guide writes `github.com/YOUR_USERNAME/epic-collection-guide` (for example, the scrapers' User-Agent), use `github.com/jaredaidenwolf/epic-collection-guide`.
 - The local checkout folder is still `~/Projects/epic-collection`. That's harmless: nothing depends on the folder name.
 
 ## Layout
@@ -65,6 +66,14 @@ docker compose up -d --wait                        # database only
 docker compose exec db psql -U epic epic_collection
 docker compose down -v                             # wipe the database
 docker compose --profile app up --build -d --wait  # app image + db (release check)
+```
+
+Production is on Railway (project `epic-collection-guide`, services `web` and `Postgres`). **Every push to `main` deploys.** To seed it, open a tunnel in one terminal (it prints the password), then seed from `backend/` in another:
+
+```bash
+railway connect Postgres --tunnel-only --port 6543
+railway run -s Postgres sh -c 'DATABASE_URL="postgresql://$PGUSER:$PGPASSWORD@localhost:6543/$PGDATABASE" uv run python -m scripts.seed_db'
+railway logs --service web                         # app log; add --build for the build log
 ```
 
 ## Progress and deviations from the guide
@@ -144,9 +153,18 @@ Record each section's differences from the guide here, since the guide itself ca
   - **`/volumes/{slug}` also returns** `cover_detail`, `issues_collected`, `synopsis`, `editions` and `credits`, so the data can be checked in Swagger. `get_volume` loaded the editions and credits already. Lists and search keep the guide's shorter shape. Credits are sorted by role, then name, because the database keeps no order for them.
   - **Cover fields are paths under `/static/`**, as stored; the schema says so.
   - **The database fixtures moved to `tests/conftest.py`**, shared by `test_pages.py` and `test_api.py`.
-- **§10 Containerize and deploy.** §10.1 (the image) is done, PR #5; §10.2 (Railway) is not started. Release check run on 2026-12-25 through the Compose `app` profile: pages, API, all 1,014 cover files, `alembic current` in the image, uid 1000 with no write access to `/app`. Migrating and seeding an empty database, a different `$PORT` and an x86 build were tried too. Docker reports the image as 560 MB, including 161 MB of compressed layers (the guide had about 490 MB). Differences from the guide:
+- **§10 Containerize and deploy.** Done; live at https://epiccollection.guide since 2026-12-25. **§10.1, the image,** was merged in PR #5. Release check run on 2026-12-25 through the Compose `app` profile: pages, API, all 1,014 cover files, `alembic current` in the image, uid 1000 with no write access to `/app`. Migrating and seeding an empty database, a different `$PORT` and an x86 build were tried too. Docker reports the image as 560 MB, including 161 MB of compressed layers (the guide had about 490 MB). Differences from the guide:
   - **uv is pinned to `0.14.0`**, the version used locally, instead of `0.13`. Update the pin when the local uv is upgraded.
   - **`CMD` uses `exec uvicorn`.** With the guide's version, `sh` stayed PID 1 and ignored the stop signal, so `docker stop` took 10 seconds and killed the app (exit 137). Now it finishes open requests and exits 0 in under a second.
   - **The `app` service in `compose.yaml` has a health check** on `/health`, in Python because the slim image has no `curl`. Without it, `--wait` returned as soon as the container started: with a startup slowed by 4 seconds, the next request failed.
   - **`.dockerignore` also skips** `.env.example`, `.DS_Store` and the Docker files themselves.
   - `python:3.14-slim` already contains `ca-certificates`, so `httpx2` needs nothing extra. `data/` is outside the build context, so the data scripts, including the seed, can't run from the image as it is.
+
+  **§10.2, Railway** (Hobby plan). Checked live on 2026-12-25: the 13 grid pages list all 595 volumes once, and every detail page and all 576 covers they show load. Settings live in Railway, not in the repo: `web` has root directory `backend`, the Dockerfile builder, pre-deploy command `alembic upgrade head`, health check `/health` (120 s) and 10 s of draining; its variables are `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `APP_ENV=production` and `FORWARDED_ALLOW_IPS=*`. Railway created Postgres 18, as expected. Differences from the guide:
+  - **Railway settings, not `railway.toml`:** Railway stops reading that file on 2027-01-01, and its replacement needs npm or a beta Python version.
+  - **The repo was connected last**, because connecting it starts a deploy and the app can't start without `DATABASE_URL`.
+  - **Draining is 10 seconds.** Railway's default is 0, which would kill the old version without letting it finish open requests.
+  - **`FORWARDED_ALLOW_IPS=*`** makes uvicorn trust the proxy's `X-Forwarded-Proto`. Without it, trailing-slash redirects pointed at `http://`. It's safe while the app is public only through Railway's proxy.
+  - **Seeded through an SSH tunnel**, so the database never needed a public address (the guide uses the public URL). It took 7m 45s against 2 seconds locally, because the script makes thousands of small queries over the network.
+  - **Custom domain, not in the guide.** DNS is at Namecheap: `epiccollection.guide` has an ALIAS at `@` and a `_railway-verify` TXT record. Its `www` and all of `epiccollectionguide.com` use Namecheap's 301 redirects, which keep the path but don't answer `https://`, so `https://epiccollectionguide.com` doesn't load.
+  - **`railway environment edit` ignores `--service-config` outside a terminal** ("No changes to apply"). Pipe the settings to it as JSON instead.
