@@ -1,0 +1,13 @@
+# Local files that must not end up in the production image
+.venv/
+.env
+.env.example
+tailwindcss
+styles/
+tests/
+.pytest_cache/
+.ruff_cache/
+**/__pycache__/
+**/.DS_Store
+Dockerfile
+.dockerignore
