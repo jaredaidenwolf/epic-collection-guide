@@ -33,7 +33,7 @@ Phase 0 of https://epiccollection.guide: a catalog of Marvel Epic Collection vol
 
 - The site's address is **`epiccollection.guide`** (chosen 2026-12-25: shorter, and it says what the site is). `epiccollectionguide.com` redirects to it.
 - Everything is named `epic-collection-guide`: the GitHub repo (`jaredaidenwolf/epic-collection-guide`, renamed from `epic-collection` on 2026-12-24), the uv project and the Compose project. Where the guide writes `github.com/YOUR_USERNAME/epic-collection-guide` (for example, the scrapers' User-Agent), use `github.com/jaredaidenwolf/epic-collection-guide`.
-- The local checkout folder is still `~/Projects/epic-collection`. That's harmless: nothing depends on the folder name.
+- The local checkout folder is `~/Projects/epic-collection-guide` (renamed from `epic-collection`). The virtual env stores absolute paths, so after moving or renaming the folder, rebuild it from `backend/` with `rm -rf .venv && uv sync`. Otherwise `uv run pytest`, `uvicorn`, and `alembic` fail with "No such file or directory".
 
 ## Layout
 
